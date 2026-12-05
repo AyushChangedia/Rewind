@@ -6,7 +6,8 @@
  * (a direct child of the top window named "__rewind_archive__N") or in a frame
  * nested in one, so normal visits to web.archive.org are untouched. There it:
  *
- *   - reports the snapshot's HTTP status (so 404/5xx years can be skipped),
+ *   - reports the snapshot's HTTP status (so 404/5xx years can be skipped)
+ *     and its first paint (so it can be shown as soon as there is something),
  *   - forwards Esc / ← / → to the overlay while the old page has focus,
  *   - keeps clicked links and forms inside the time machine.
  *
@@ -129,6 +130,21 @@
         /* unknown */
       }
       send('rewind:frameHello', { name: frameName, status, url: location.href });
+    }
+
+    // --- First paint -----------------------------------------------------------
+    // The overlay shows a snapshot as soon as it has painted something, rather
+    // than waiting for its last old banner ad to time out. (A frameset paints
+    // in its frames, so nested frames report too.)
+    try {
+      const paints = new PerformanceObserver((list) => {
+        if (!list.getEntriesByName('first-contentful-paint').length) return;
+        paints.disconnect();
+        send('rewind:framePaint', { name: frameName });
+      });
+      paints.observe({ type: 'paint', buffered: true });
+    } catch {
+      /* no paint timing: the overlay goes by DOMContentLoaded and load */
     }
 
     // --- Keys ------------------------------------------------------------------

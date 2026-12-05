@@ -630,6 +630,63 @@ scenarios.slowcdx = async () => {
   await page.close();
 };
 
+// Year-to-year speed. Every retro-news.com snapshot has an old banner ad that
+// takes 15 s to arrive (common in the Wayback Machine), so the frame's "load"
+// event comes late: Rewind must show a year once it has painted, and preload
+// the next year so stepping to it is quick.
+scenarios.speed = async () => {
+  const page = await context.newPage();
+  await page.goto('https://www.retro-news.com/');
+  const res = await toggle(page);
+  check('activation succeeds', res && res.ok, JSON.stringify(res));
+  await waitViewing(page);
+  const frames = () =>
+    page.evaluate(() => [...document.querySelector('rewind-overlay').shadowRoot.querySelectorAll('iframe.rw-frame')].map((f) => ({ src: f.src, name: f.name, inert: f.inert })));
+  const shownYear = async () => ((await page.locator('.rw-where').first().textContent()) || '').trim().slice(-4);
+
+  let preloaded = null;
+  await step('next year preloads out of sight', async () => {
+    preloaded = await waitUntil(async () => (await frames()).find((f) => f.inert), 6000);
+    check('the next year loads out of sight (an inert iframe under the one on screen)', !!preloaded && /\/web\/2005\d+if_\//.test(preloaded.src), JSON.stringify(await frames()));
+  });
+
+  await step('step to the preloaded year', async () => {
+    await sleep(1200); // it has painted by now
+    const t0 = Date.now();
+    await page.keyboard.press('ArrowRight');
+    const ok = await waitUntil(async () => (await shownYear()) === '2005', 8000, 25);
+    const ms = Date.now() - t0;
+    check('→ shows the preloaded year within a second', ok && ms < 1000, `${ms} ms`);
+    const now = await frames();
+    check('…in the frame that was preloaded', !!preloaded && now.some((f) => f.name === preloaded.name && !f.inert), JSON.stringify(now));
+    check('real page did not navigate', page.url() === 'https://www.retro-news.com/');
+  });
+
+  await step('jump to a year that was not preloaded', async () => {
+    await sleep(1500);
+    const ticks = page.locator('.rw-tl-tick');
+    const start = NOW_YEAR - (await ticks.count()) + 1;
+    const box = await ticks.nth(2015 - start).boundingBox();
+    const t0 = Date.now();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const ok = await waitUntil(async () => (await shownYear()) === '2015', 10000, 25);
+    const ms = Date.now() - t0;
+    // Waiting for "load" would take 15 s here (the ad); the old rule (DOMContentLoaded + 2.5 s) about 2.7 s.
+    check('a year that was not preloaded shows once it has painted, not when its slow ad arrives', ok && ms < 2000, `${ms} ms`);
+    await shot(page, 'speed-01-jumped-2015');
+  });
+
+  await step('preloading follows the direction of travel', async () => {
+    await page.keyboard.press('ArrowLeft'); // to 2014: now travelling back in time
+    await waitUntil(async () => (await shownYear()) === '2014', 8000, 25);
+    const pre = await waitUntil(async () => (await frames()).find((f) => f.inert), 6000);
+    check('after stepping back, the year before is the one preloaded', !!pre && /\/web\/2013\d+if_\//.test(pre.src), JSON.stringify(await frames()));
+  });
+
+  await exitAndVerify(page, 'speed');
+  await page.close();
+};
+
 // An old site that tries to break out of frames, uses a frameset, and renames
 // its window. The real page must never be navigated away, and the old site's
 // own links (target="main", target=_top, forms) must keep working.

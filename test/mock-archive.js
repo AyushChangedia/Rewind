@@ -119,6 +119,12 @@ const SITES = {
     framesetUntil: 2006, // until then its homepage is a frameset: a menu frame whose links target="main"
     renamesWindow: true, // its later pages name their window (window.name = 'oldbank'), as some old sites did
   },
+  'retro-news.com': {
+    live: 'www.retro-news.com',
+    rdap: { server: 'rdap.verisign.com', path: '/com/v1/domain/', registered: '2003-09-09T00:00:00Z' },
+    pages: { '/': yearly(2004, 2026) },
+    hangingAd: 15000, // each snapshot shows an old banner ad that takes 15 s to arrive, so "load" comes late
+  },
   'big-old-portal.com': {
     live: 'www.big-old-portal.com',
     rdap: { server: 'rdap.verisign.com', path: '/com/v1/domain/', registered: '1999-06-01T00:00:00Z' },
@@ -223,7 +229,9 @@ function snapshotPage(site, s, capture, modifier) {
     s.renamesWindow ? "<script>if (parent === top) window.name = 'oldbank';</script>" : ''
   }</head>
 <body>${toolbar}
-<header><h1 id="title">${esc(site)} · ${year}</h1></header>
+<header><h1 id="title">${esc(site)} · ${year}</h1></header>${
+  s.hangingAd ? `\n<img id="banner" src="https://web.archive.org/web/${ts}im_/http://ads.${site}/banner.gif" width="468" height="60" alt="">` : ''
+}
 <main>
 <p id="captured">Captured ${human(ts)} · ${esc(capture.original)}</p>
 <div class="box">
@@ -288,6 +296,8 @@ function makeCert(dir) {
   const spki = execFileSync('bash', ['-c', `openssl x509 -in '${cert}' -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`]).toString().trim();
   return { key: fs.readFileSync(key), cert: fs.readFileSync(cert), spki };
 }
+
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'); // 1×1 pixel
 
 function startMockServer({ port = 443 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rewind-mock-'));
@@ -374,6 +384,13 @@ function startMockServer({ port = 443 } = {}) {
       const [, reqTs, modifier = '', rawOriginal] = pm;
       const original = rawOriginal.replace(/^(https?):\/(?!\/)/, '$1://');
       const { site } = keyOf(original);
+      const adFor = SITES[site.replace(/^ads\./, '')];
+      if (site.startsWith('ads.') && adFor?.hangingAd) {
+        entry.kind = 'ad';
+        const timer = setTimeout(() => send(200, GIF, { 'content-type': 'image/gif' }), adFor.hangingAd);
+        req.on('close', () => clearTimeout(timer));
+        return;
+      }
       const s = SITES[site];
       const frameHeaders = s?.xfo ? { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" } : {};
       const html = { 'content-type': 'text/html; charset=utf-8', ...frameHeaders };

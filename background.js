@@ -749,6 +749,7 @@ const handlers = {
       url: String(m.url || ''),
     }),
   'rewind:frameKey': (m, sender) => relayFromArchiveFrame(sender, { kind: 'key', key: String(m.key), name: String(m.name || '') }),
+  'rewind:framePaint': (m, sender) => relayFromArchiveFrame(sender, { kind: 'paint', name: String(m.name || '') }),
   'rewind:frameCheck': (m, sender) => whichRewindFrame(sender),
   'rewind:popupInfo': (m) => popupInfo(Number(m.tabId)),
   'rewind:popupToggle': (m) => popupToggle(Number(m.tabId)),

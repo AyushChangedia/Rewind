@@ -46,6 +46,8 @@
   ].join(' ');
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SCRUB_DEBOUNCE_MS = 400;
+  const KEY_DEBOUNCE_MS = 180; // quick ← → presses add up to one trip
+  const PRELOAD_AFTER_MS = 900; // how long to stay on a year before the next one is loaded out of sight
   const SLOW_HINT_MS = 4000;
   const VERY_SLOW_MS = 20000;
 
@@ -914,7 +916,7 @@
     rollDuration(from, to, compact) {
       if (this.reduced) return 300;
       const d = Math.abs(to - from);
-      return compact ? clamp(420 + d * 45, 420, 1400) : clamp(700 + d * 70, 800, 2400);
+      return compact ? clamp(300 + d * 55, 360, 1300) : clamp(700 + d * 70, 800, 2400);
     }
 
     // ----- intro -----------------------------------------------------------
@@ -1125,7 +1127,8 @@
       this.tl.setSelected(year);
       this.setBarYear(year, true);
       const dir = year < (this.view?.year ?? year) ? -1 : 1;
-      const p = { token, year, dir, snap, url: RS.frameUrl(snap.ts, snap.original), started: performance.now(), reason, frame: null, loaded: false, failed: false };
+      this.lastDir = dir;
+      const p = { token, year, dir, snap, url: RS.frameUrl(snap.ts, snap.original), started: performance.now(), reason, frame: null, failed: false };
       this.pending = p;
       this.statusClock('travel', year);
 
@@ -1140,10 +1143,38 @@
       } else {
         this.beginJump(fromYear, p);
       }
-      this.createFrame(p);
+      if (!this.adoptPreload(p)) this.createFrame(p);
     }
 
-    createFrame(p) {
+    /**
+     * Use the snapshot already loading (or loaded) out of sight for this year,
+     * if there is one (see scheduleNeighbours). Returns false if there is none.
+     */
+    adoptPreload(p) {
+      const rec = this.frames.find((f) => f.preload && f.url === p.url);
+      if (!rec) return false;
+      if (rec.netError) {
+        this.removeFrame(rec); // try again with a fresh frame
+        return false;
+      }
+      rec.preload = false;
+      rec.el.removeAttribute('inert');
+      p.frame = rec;
+      if (rec.status >= 400) {
+        this.later(0, () => this.pending === p && this.onFrameStatus(rec, p, rec.status));
+      } else {
+        this.later(0, () => this.tryReveal(p.token));
+        if (rec.domAt) this.later(Math.max(0, rec.domAt + 1550 - performance.now()), () => this.tryReveal(p.token));
+      }
+      return true;
+    }
+
+    /**
+     * Load a snapshot into a new iframe underneath the one on screen. A
+     * preload frame (the next year, fetched while you look at this one) is
+     * inert until travel() adopts it.
+     */
+    createFrame(p, { preload = false } = {}) {
       for (const f of this.frames.filter((fr) => !fr.visible)) this.removeFrame(f);
       const name = `${FRAME_NAME}${++this.frameSeq}`;
       const el = h('iframe', {
@@ -1155,6 +1186,7 @@
         loading: 'eager',
         credentialless: true,
         sandbox: FRAME_SANDBOX,
+        inert: preload,
       });
       let href = p.url;
       try {
@@ -1162,11 +1194,17 @@
       } catch {
         /* keep as is */
       }
-      const rec = { el, name, href, frameId: null, visible: false, year: p.year, userNav: false, view: null };
+      // loaded/domAt/paintAt/status/netError: how far its first page has got (see onFrameEvent)
+      const rec = { el, name, href, url: p.url, frameId: null, visible: false, preload, year: p.year, userNav: false, view: null };
+      rec.loaded = false;
+      rec.domAt = rec.paintAt = 0;
+      rec.status = 0;
+      rec.netError = '';
       this.frames.push(rec);
-      p.frame = rec;
+      if (!preload) p.frame = rec;
       el.addEventListener('load', () => this.onFrameLoad(rec));
       this.stage.insertBefore(el, this.stage.firstChild); // underneath the frame on screen
+      return rec;
     }
 
     /** The name we gave the iframe with this frame id ('' if it is not one of ours). */
@@ -1205,6 +1243,15 @@
         this.onRemoteKey(msg.key);
         return;
       }
+      if (msg.kind === 'paint') {
+        // May come from a frame nested in ours (a frameset), so it goes by name, not frame id.
+        const painted = this.frames.find((f) => f.name === msg.name);
+        if (!painted || painted.paintAt) return;
+        painted.paintAt = performance.now();
+        const pp = this.pending;
+        if (pp && pp.frame === painted) this.later(130, () => this.tryReveal(pp.token));
+        return;
+      }
       const rec = this.recFor(msg);
       if (!rec) return;
       const p = this.pending && this.pending.frame === rec ? this.pending : null;
@@ -1224,16 +1271,15 @@
           break;
         }
         case 'dom':
-          if (p) {
-            p.domAt = performance.now();
-            this.later(2600, () => this.tryReveal(p.token));
-          }
+          if (!rec.domAt) rec.domAt = performance.now();
+          if (p) this.later(1550, () => this.tryReveal(p.token));
           break;
         case 'completed':
           if (rec.visible) this.setLoadingLabel(false);
           break;
         case 'error':
           if (/ERR_ABORTED/.test(msg.error)) break; // superseded by another navigation
+          if (!rec.visible) rec.netError = msg.error || 'network error';
           if (p) this.failPending(p, 'network', msg.error);
           else if (rec.visible) {
             this.setLoadingLabel(false);
@@ -1241,6 +1287,7 @@
           }
           break;
         case 'hello': // archive-frame.js started in a new document: it reports the HTTP status
+          if (!rec.visible) rec.status = Number(msg.status) || 0;
           this.onFrameStatus(rec, p, Number(msg.status) || 0);
           break;
         default:
@@ -1258,9 +1305,9 @@
     }
 
     onFrameLoad(rec) {
+      rec.loaded = true;
       const p = this.pending;
       if (p && p.frame === rec) {
-        p.loaded = true;
         // Give a late 404/5xx or error report a moment to arrive before revealing.
         this.later(250, () => this.tryReveal(p.token));
       } else if (rec.visible) {
@@ -1272,10 +1319,15 @@
       const p = this.pending;
       if (!p || p.token !== token || p.failed || this.closing) return;
       const now = performance.now();
-      const ready = p.loaded || (p.domAt && now - p.domAt >= 2500);
+      const rec = p.frame;
+      if (!rec) return;
+      // Ready once it has painted something (or finished loading). An old page's
+      // last banner ad can hold up "load" for many seconds; DOMContentLoaded is the
+      // fallback when paint timing has nothing to say (a frameset, say).
+      const ready = rec.loaded || (rec.paintAt && now - rec.paintAt >= 120) || (rec.domAt && now - rec.domAt >= 1500);
       if (!ready) return;
       let wait = 0;
-      if (p.rollEndsAt) wait = Math.max(wait, p.rollEndsAt + 220 - now);
+      if (p.rollEndsAt) wait = Math.max(wait, p.rollEndsAt + 150 - now);
       // Leave the birth card on screen long enough to be read.
       if (this.state === 'intro') wait = Math.max(wait, (this.cardShownAt || this.introStart + 650) + (this.reduced ? 1200 : 2300) - now);
       if (wait > 16) {
@@ -1298,7 +1350,7 @@
       else this.finishJump();
       this.state = 'view';
       this.updateButtons();
-      this.scheduleWarm();
+      this.scheduleNeighbours();
     }
 
     finishIntro() {
@@ -1328,6 +1380,7 @@
           p.rollEndsAt = performance.now() + dur;
           this.counterCaption.textContent = p.year > from ? 'Fast-forward' : 'Rewinding';
           this.odo.animate(p.year, dur);
+          this.later(dur + 160, () => this.tryReveal(p.token));
         } else {
           p.rollEndsAt = performance.now() + 2000; // set properly once the transition is up
         }
@@ -1394,6 +1447,7 @@
       this.counterShow(fromYear, target.year > fromYear ? 'Fast-forward' : 'Rewinding');
       target.rollEndsAt = performance.now() + dur;
       this.odo.animate(target.year, dur);
+      this.later(dur + 160, () => this.tryReveal(target.token));
       jf.ready = true;
     }
 
@@ -1585,7 +1639,7 @@
       this.updateButtons();
       this.cancel(this.commitTimer);
       if (how === 'click' || how === 'release') this.commitYear(target);
-      else this.commitTimer = this.later(SCRUB_DEBOUNCE_MS, () => this.commitYear(target));
+      else this.commitTimer = this.later(how === 'key' ? KEY_DEBOUNCE_MS : SCRUB_DEBOUNCE_MS, () => this.commitYear(target));
     }
 
     commitYear(year) {
@@ -1949,21 +2003,36 @@
       });
     };
 
-    /** Quietly warm the neighbouring years' snapshots so stepping is snappy. */
-    scheduleWarm() {
+    /**
+     * Get the neighbouring years ready so stepping is snappy: the next year in
+     * the direction you are travelling loads for real in an inert iframe under
+     * the one on screen (one page, which you would have loaded on the next
+     * step anyway). The year the other way is only warmed up at the archive.
+     */
+    scheduleNeighbours() {
       this.cancel(this.warmTimer);
-      this.warmTimer = this.later(1500, () => {
-        if (!this.view || this.pending || !this.timeline) return;
+      this.warmTimer = this.later(PRELOAD_AFTER_MS, () => {
+        if (!this.view || this.pending || this.commitTimer || this.closing || this.state !== 'view' || !this.timeline) return;
         const ys = this.availableYears();
-        const y = this.view.year;
+        const y = this.selectedYear ?? this.view.year;
         const prev = [...ys].reverse().find((v) => v < y);
         const next = ys.find((v) => v > y);
-        const urls = [prev, next]
-          .filter((v) => v != null)
-          .map((v) => this.timeline.years.get(v))
-          .map((s) => RS.frameUrl(s.ts, s.original));
-        if (urls.length) send('rewind:warm', { urls }).catch(() => {});
+        const ahead = (this.lastDir || 1) < 0 ? prev ?? next : next ?? prev;
+        const behind = ahead === next ? prev : next;
+        if (ahead != null) this.preloadYear(ahead);
+        if (behind != null) {
+          const s = this.timeline.years.get(behind);
+          send('rewind:warm', { urls: [RS.frameUrl(s.ts, s.original)] }).catch(() => {});
+        }
       });
+    }
+
+    preloadYear(year) {
+      const snap = this.timeline.years.get(year);
+      if (!snap || this.badYears.has(year)) return;
+      const url = RS.frameUrl(snap.ts, snap.original);
+      if (this.frames.some((f) => f.preload && f.url === url)) return;
+      this.createFrame({ year, url }, { preload: true }); // (replaces any other preload)
     }
 
     // ----- exit ------------------------------------------------------------

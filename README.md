@@ -109,10 +109,17 @@ the URL and updates the label and the timeline.
 at least 300 ms apart, with a back-off when the archive answers 429/503 (`Retry-After` is honoured).
 Results are cached per domain in `chrome.storage.local` for 24 hours. If the per-year CDX query
 hasn't answered after 8 s, the Availability API starts building the timeline in parallel, and the
-first complete answer wins, and the other request is cancelled. The snapshots of the neighbouring
-years are fetched in the background once, so ← / → feel quick. If a snapshot takes more than 4 s to
-load, "Traveling to 2007…" keeps animating. After 20 s it says "The archive is slow, still
-traveling…" and offers a retry button.
+first complete answer wins, and the other request is cancelled.
+
+**Moving between years quickly.** Archived pages are slow, so Rewind doesn't wait for more than it
+has to:
+- A year is shown as soon as its page has painted something. It doesn't wait for every last old
+  image or banner ad, which can take many seconds in the archive.
+- After you've stayed on a year for about a second, the next year in the direction you're
+  travelling loads out of sight, under the page on screen. The next ← or → then only has to play
+  the transition. The year the other way is only warmed up at the archive.
+- If a snapshot still takes more than 4 s, "Traveling to 2007…" keeps animating. After 20 s it
+  says "The archive is slow, still traveling…" and offers a retry button.
 
 ### Permissions
 
@@ -178,6 +185,8 @@ xvfb-run -a -s "-screen 0 1366x900x24" node test/shortcut.js   # the real Alt+T,
   X-Frame-Options, and This exact page.
 - A brand-new site with no archive (the friendly empty card), and a site with a single snapshot.
 - A slow archive (the 4 s and 20 s messages, retry), and a slow CDX index (the fallback takes over).
+- Speed between years: snapshots whose banner ad takes 15 s still show quickly, and the next year
+  is preloaded in the direction of travel.
 - This exact page, the popup, and the intro's frame rate.
 - An old site that tries to break out of frames, uses a frameset and renames its window.
 
