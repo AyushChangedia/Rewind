@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rewind</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="pop">
+      <header class="head">
+        <img class="logo" src="icons/icon48.png" width="34" height="34" alt="" />
+        <div>
+          <h1><span>REWIND</span></h1>
+          <p class="tag">A time machine for any website</p>
+        </div>
+      </header>
+
+      <!-- Shown on chrome://, the Web Store and other pages extensions can't touch. -->
+      <section id="restricted" class="panel warn" hidden>
+        <div class="warn-head">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM5.6 5.6l12.8 12.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <h2>Can't time-travel this page</h2>
+        </div>
+        <p id="restricted-why">Chrome doesn't let extensions change this page.</p>
+        <p class="hint">Open any website and press <kbd class="key key-name">Alt+T</kbd>.</p>
+      </section>
+
+      <section id="ready" class="panel" hidden>
+        <div class="site">
+          <div class="mono" id="mono" aria-hidden="true">?</div>
+          <div class="site-text">
+            <div class="host" id="host"></div>
+            <div class="facts" id="facts">Ready when you are</div>
+          </div>
+        </div>
+        <button id="go" class="go" type="button">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18.5 2.5 12 11 5.5v13Zm10.5 0L13 12l8.5-6.5v13Z" fill="currentColor" /></svg>
+          <span id="go-text">Time-travel this site</span>
+        </button>
+        <div class="shortcut">
+          Shortcut <kbd class="key" id="key">Alt+T</kbd>
+          <button id="remap" class="link" type="button">Change</button>
+        </div>
+      </section>
+
+      <section id="settings" class="settings" hidden>
+        <div class="row">
+          <span class="label" id="mode-label">Travel</span>
+          <div class="seg" role="group" aria-labelledby="mode-label">
+            <button type="button" data-mode="home" aria-pressed="true">Homepage</button>
+            <button type="button" data-mode="page" aria-pressed="false">This exact page</button>
+          </div>
+        </div>
+        <label class="row">
+          <span class="label">Start at</span>
+          <select id="start">
+            <option value="oldest">The oldest snapshot</option>
+            <option value="decade">About 10 years ago</option>
+            <option value="random">A random year</option>
+          </select>
+        </label>
+      </section>
+
+      <footer class="foot">
+        Snapshots from the
+        <a href="https://web.archive.org/" target="_blank" rel="noopener noreferrer">Internet Archive Wayback Machine</a>
+      </footer>
+    </main>
+    <script src="shared.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
