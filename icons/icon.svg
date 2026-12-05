@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#24284d"/>
+      <stop offset="1" stop-color="#07080f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.52" r="0.55">
+      <stop offset="0" stop-color="#8a5cff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#8a5cff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1.4" fill="#ffffff" opacity="0.06"/>
+    </pattern>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2de2ff"/>
+      <stop offset="0.55" stop-color="#a06bff"/>
+      <stop offset="1" stop-color="#ff2d95"/>
+    </linearGradient>
+    <clipPath id="sq"><rect x="6" y="6" width="116" height="116" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="128" height="128" fill="url(#bg)"/>
+    <rect width="128" height="128" fill="url(#glow)"/>
+    <rect width="128" height="128" fill="url(#scan)"/>
+  </g>
+  <rect x="6.5" y="6.5" width="115" height="115" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(-2.8 0)" opacity="0.95">
+      <path d="M 56.93 32.74 A 34 34 0 1 1 33.19 51.63" stroke="#2de2ff" stroke-width="10.5"/>
+      <path d="M 44 32 L 66 18.5 L 66 45.5 Z" fill="#2de2ff" stroke="#2de2ff" stroke-width="3"/>
+    </g>
+    <g transform="translate(2.8 0)" opacity="0.95">
+      <path d="M 56.93 32.74 A 34 34 0 1 1 33.19 51.63" stroke="#ff2d95" stroke-width="10.5"/>
+      <path d="M 44 32 L 66 18.5 L 66 45.5 Z" fill="#ff2d95" stroke="#ff2d95" stroke-width="3"/>
+    </g>
+    <path d="M 56.93 32.74 A 34 34 0 1 1 33.19 51.63" stroke="#ffffff" stroke-width="10.5"/>
+    <path d="M 44 32 L 66 18.5 L 66 45.5 Z" fill="#ffffff" stroke="#ffffff" stroke-width="3"/>
+    <path d="M 64 66 L 64 50.5 M 64 66 L 76 73" stroke="#ffffff" stroke-width="7.5"/>
+  </g>
+  <circle cx="64" cy="66" r="5.5" fill="#ffc857"/>
+</svg>

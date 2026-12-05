@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Rewind",
+  "short_name": "Rewind",
+  "version": "1.0.0",
+  "description": "A time machine for any website. Press Alt+T and the page glitches back to how it looked in past years, live from the Wayback Machine.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Rewind: time-travel this website (Alt+T)",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "toggle-rewind": {
+      "suggested_key": {
+        "default": "Alt+T",
+        "mac": "Alt+T"
+      },
+      "description": "Time-travel the current website (press again to come back)"
+    }
+  },
+  "permissions": ["activeTab", "scripting", "storage", "webNavigation", "declarativeNetRequest"],
+  "host_permissions": ["https://web.archive.org/*", "https://archive.org/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://web.archive.org/web/*"],
+      "js": ["archive-frame.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ]
+}
